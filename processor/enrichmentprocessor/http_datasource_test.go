@@ -54,7 +54,7 @@ func TestParseJSONData(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			data, index, err := parseJSONData([]byte(tc.jsonData))
+			data, index, err := ParseData([]byte(tc.jsonData), "json")
 
 			if tc.expectError {
 				assert.Error(t, err)
@@ -110,7 +110,7 @@ payment-service,payments,stage`,
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			data, index, err := parseCSVData([]byte(tc.csvData))
+			data, index, err := ParseData([]byte(tc.csvData), "csv")
 
 			if tc.expectError {
 				assert.Error(t, err)

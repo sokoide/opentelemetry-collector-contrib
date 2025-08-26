@@ -105,13 +105,9 @@ func (f *FileDataSource) refresh(_ context.Context) error {
 	var data [][]string
 	var index map[string]int
 
-	switch strings.ToLower(f.config.Format) {
-	case "json":
-		data, index, err = parseJSONData(fileData)
-	case "csv":
-		data, index, err = parseCSVData(fileData)
-	default:
-		return fmt.Errorf("unsupported file format: %s", f.config.Format)
+	data, index, err = ParseData(fileData, f.config.Format)
+	if err != nil && strings.Contains(err.Error(), "unsupported format:") {
+		err = fmt.Errorf("unsupported file format: %s", f.config.Format)
 	}
 
 	if err != nil {

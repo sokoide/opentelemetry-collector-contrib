@@ -5,9 +5,6 @@ package enrichmentprocessor // import "github.com/open-telemetry/opentelemetry-c
 
 import (
 	"context"
-	"encoding/csv"
-	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -120,14 +117,7 @@ func (h *HTTPDataSource) refresh(ctx context.Context) error {
 	var processedData [][]string
 	var index map[string]int
 
-	switch strings.ToLower(format) {
-	case "csv":
-		processedData, index, err = parseCSVData(body)
-	case "json":
-		processedData, index, err = parseJSONData(body)
-	default:
-		return fmt.Errorf("unsupported format: %s", format)
-	}
+	processedData, index, err = ParseData(body, format)
 
 	if err != nil {
 		return fmt.Errorf("failed to parse %s data: %w", format, err)
@@ -161,86 +151,3 @@ func (h *HTTPDataSource) determineFormat(contentType string) string {
 	return ""
 }
 
-// parseJSONData parses JSON data and creates a lookup structure
-// Expected format: Array of objects where each object represents a row
-func parseJSONData(data []byte) ([][]string, map[string]int, error) {
-	var jsonData any
-	if err := json.Unmarshal(data, &jsonData); err != nil {
-		return nil, nil, fmt.Errorf("invalid JSON: %w", err)
-	}
-
-	dataArray, ok := jsonData.([]any)
-	if !ok {
-		return nil, nil, errors.New("JSON must be an array of objects")
-	}
-
-	if len(dataArray) == 0 {
-		return nil, nil, errors.New("JSON array cannot be empty")
-	}
-
-	// Collect all unique keys to build header mapping
-	allKeys := make(map[string]bool)
-	for _, item := range dataArray {
-		itemMap, ok := item.(map[string]any)
-		if !ok {
-			return nil, nil, errors.New("all items in JSON array must be objects")
-		}
-
-		for key := range itemMap {
-			allKeys[key] = true
-		}
-	}
-
-	// Create header index mapping
-	index := make(map[string]int)
-	i := 0
-	for key := range allKeys {
-		index[key] = i
-		i++
-	}
-
-	// Convert JSON objects to row format
-	var rows [][]string
-	for _, item := range dataArray {
-		itemMap := item.(map[string]any) // Safe cast as validated above
-		row := make([]string, len(index))
-		
-		for colName, colIndex := range index {
-			if value, exists := itemMap[colName]; exists {
-				row[colIndex] = fmt.Sprintf("%v", value)
-			} else {
-				row[colIndex] = "" // Empty string for missing values
-			}
-		}
-		rows = append(rows, row)
-	}
-
-	return rows, index, nil
-}
-
-// parseCSVData parses CSV data and creates a lookup structure
-// Requires header row and consistent column count
-func parseCSVData(data []byte) ([][]string, map[string]int, error) {
-	csvReader := csv.NewReader(strings.NewReader(string(data)))
-	records, err := csvReader.ReadAll()
-	if err != nil {
-		return nil, nil, fmt.Errorf("invalid CSV: %w", err)
-	}
-
-	if len(records) < 2 {
-		return nil, nil, errors.New("CSV file must have at least 2 rows (header + data)")
-	}
-
-	headers := records[0]
-	index := make(map[string]int)
-
-	// Build header index mapping
-	for i, header := range headers {
-		index[header] = i
-	}
-
-	// Return data rows (excluding header)
-	dataRows := records[1:]
-
-	return dataRows, index, nil
-}
